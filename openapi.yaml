@@ -129,9 +129,8 @@ paths:
       deprecated: false
       operationId: updateChannelSettings
       summary: Update channel settings
-      description: If a field is not present in the request, no change is made to that
-        setting. For example, if 'proxy' is not sent with the request, the
-        existing configuration for 'proxy' is unchanged.
+      description: Omitted settings are reset to their default values, if defined.
+        Settings without defaults remain unchanged.
       callbacks:
         incomingWebhook:
           "{$request.body#/webhooks[0].url}":
@@ -487,6 +486,61 @@ paths:
       summary: Update user info
       description: This method is responsible for changing the details of your
         WhatsApp profile
+  /users/username:
+    get:
+      tags:
+        - Users
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserUsername"
+          description: OK
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Need channel authorization
+        "500":
+          $ref: "#/components/responses/Error"
+      deprecated: false
+      operationId: getUsername
+      summary: Get account username
+      description: Retrieve the username associated with the current WhatsApp account
+    patch:
+      tags:
+        - Users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetUserUsernameRequest"
+        description: Username settings for the current WhatsApp account
+        required: true
+      responses:
+        "200":
+          $ref: "#/components/responses/Success"
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Wrong request parameters
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Need channel authorization
+        "500":
+          $ref: "#/components/responses/Error"
+      deprecated: false
+      operationId: setUsername
+      summary: Set account username
+      description: Set, reserve, or remove the username associated with the current
+        WhatsApp account
   /users/account/registration_date:
     get:
       tags:
@@ -649,6 +703,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ResponseError"
+              examples:
+                restricted_chat:
+                  value:
+                    error:
+                      code: 403
+                      message: It is forbidden to send to this group/recipient
+                      details: Sending messages to this chat from linked devices is blocked by
+                        WhatsApp's Restricted Chat privacy setting. Use your
+                        primary phone, or turn off Restricted Chat in the chat
+                        settings on your primary phone. For groups, refresh
+                        metadata with GET /groups/{id}?resync=true after
+                        changing the setting.
           description: It is forbidden to send to this group/recipient
         "413":
           content:
@@ -2318,19 +2384,36 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ResponseError"
-          description: Wrong request parameters
+          description: Wrong request parameters or an invalid/incomplete message key for
+            resync
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Need channel authorization to resync a message
         "404":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ResponseError"
-          description: Specified message not found
+          description: Final channel-store lookup did not return a usable message after
+            lookup/resync, or the requested story was revoked
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: A placeholder resend for this message is already in flight
         "500":
           $ref: "#/components/responses/Error"
       deprecated: false
       operationId: getMessage
       summary: Get message
-      description: The method returns a message from any chat by message id.
+      description: Returns a message from any chat by message id. With resync=true,
+        requests a best-effort placeholder resend and waits for a usable message
+        in the channel store. Resync does not report phone-side NOT_FOUND or
+        offline reasons. Revoked WhatsApp Status updates return HTTP 404.
     post:
       tags:
         - Messages
@@ -2364,6 +2447,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/ResponseError"
           description: Trial version limit exceeded
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: The Restricted Chat privacy setting in WhatsApp blocks sending from
+            linked devices. See error.details for instructions to use the
+            primary phone or change the setting.
         "404":
           content:
             application/json:
@@ -2436,6 +2527,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/ResponseError"
           description: Need channel authorization for delete message
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: The Restricted Chat privacy setting in WhatsApp blocks sending from
+            linked devices. See error.details for instructions to use the
+            primary phone or change the setting.
         "404":
           content:
             application/json:
@@ -2451,6 +2550,40 @@ paths:
         delete a message that you sent as well as a message that was sent by a
         contact. To use this resource you will only need the messageId of the
         message that you want to delete.
+  /messages/{MessageID}/played:
+    put:
+      tags:
+        - Messages
+      parameters:
+        - $ref: "#/components/parameters/MessageID"
+      responses:
+        "200":
+          $ref: "#/components/responses/Success"
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Wrong request parameters
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Need channel authorization for mark as played message
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Specified message not found
+        "500":
+          $ref: "#/components/responses/Error"
+      deprecated: false
+      operationId: markMessageAsPlayed
+      summary: Mark voice message as played
+      description: Marks the specified voice message as played by sending a WhatsApp
+        played receipt. It does not play the audio.
   /messages/{MessageID}/reaction:
     put:
       tags:
@@ -2485,6 +2618,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/ResponseError"
           description: Trial version limit exceeded
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: The Restricted Chat privacy setting in WhatsApp blocks sending from
+            linked devices. See error.details for instructions to use the
+            primary phone or change the setting.
         "404":
           content:
             application/json:
@@ -2526,6 +2667,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/ResponseError"
           description: Trial version limit exceeded
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: The Restricted Chat privacy setting in WhatsApp blocks sending from
+            linked devices. See error.details for instructions to use the
+            primary phone or change the setting.
         "404":
           content:
             application/json:
@@ -2577,6 +2726,8 @@ paths:
       deprecated: false
       operationId: starMessage
       summary: ⭐ Star message
+      description: Adds or removes the star from the specified message based on the
+        `starred` value.
   /messages/{MessageID}/pin:
     post:
       tags:
@@ -2588,7 +2739,7 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/Pin"
-        description: Star message
+        description: Parameters for pinning the message, including the pin duration.
         required: true
       responses:
         "200":
@@ -2605,6 +2756,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/ResponseError"
           description: Need channel authorization for star message
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: The Restricted Chat privacy setting in WhatsApp blocks sending from
+            linked devices. See error.details for instructions to use the
+            primary phone or change the setting.
         "404":
           content:
             application/json:
@@ -2636,6 +2795,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/ResponseError"
           description: Need channel authorization for star message
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: The Restricted Chat privacy setting in WhatsApp blocks sending from
+            linked devices. See error.details for instructions to use the
+            primary phone or change the setting.
         "404":
           content:
             application/json:
@@ -2685,6 +2852,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/ResponseError"
           description: Trial version limit exceeded
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: The Restricted Chat privacy setting in WhatsApp blocks sending from
+            linked devices. See error.details for instructions to use the
+            primary phone or change the setting.
         "404":
           content:
             application/json:
@@ -2744,7 +2919,10 @@ paths:
       deprecated: false
       operationId: sendEvent
       summary: Send event
-      description: This method is responsible for sending a event.
+      description: >
+        Send a structured WhatsApp invitation for a scheduled activity.
+        Participants can view the event details and respond directly in the
+        chat. Commonly used in Communities and group chats.
   /chats:
     get:
       tags:
@@ -2986,11 +3164,8 @@ paths:
       deprecated: false
       operationId: checkPhones
       summary: Check phones
-      description: This method returns whether or not the number has Whatsapp. Batch
-        check provisioning is supported, and there is no batch check limit.
-        However, an atypical mass check can draw attention to your number, so we
-        advise [balancing the check between
-        channels](https://support.whapi.cloud/help-desk/faq/checking-if-the-number-has-whatsapp)
+      description: |
+        This method returns whether or not the number has Whatsapp. Batch check provisioning is supported. For bulk checks, explore [available number-checking options](https://support.whapi.cloud/help-desk/faq/checking-if-the-number-has-whatsapp), including the API, no-code interface, and our managed checking service.
     put:
       tags:
         - Contacts
@@ -3281,7 +3456,8 @@ paths:
       deprecated: false
       operationId: getContactAbout
       summary: Get contact about
-      description: получить About-текст WhatsApp-профиля по номеру/ContactID.
+      description: Retrieves the text displayed in the About section of a WhatsApp
+        contact's profile using the contact's phone number or Contact ID.
   /contacts/lids:
     get:
       tags:
@@ -3303,6 +3479,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ResponseError"
           description: Need channel authorization
+        "402":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Trial version limit exceeded
         "500":
           $ref: "#/components/responses/Error"
       deprecated: false
@@ -3324,6 +3506,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ResponseError"
           description: Need channel authorization
+        "402":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Trial version limit exceeded
         "404":
           content:
             application/json:
@@ -3351,14 +3539,26 @@ paths:
               schema:
                 $ref: "#/components/schemas/ResponseError"
           description: Need channel authorization
+        "402":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Trial version limit exceeded
         "404":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ResponseError"
-          description: User not found
+          description: LID mapping not found
         "500":
           $ref: "#/components/responses/Error"
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: LID lookup service unavailable
       deprecated: false
       operationId: getIdByLid
       summary: Get ID by LID
@@ -3402,6 +3602,7 @@ paths:
       deprecated: false
       operationId: sendMePresence
       summary: Send online or offline presence
+      description: Sets the connected WhatsApp account's presence to online or offline.
   /presences/{EntryID}:
     get:
       tags:
@@ -3434,6 +3635,9 @@ paths:
       deprecated: false
       operationId: getPresence
       summary: Get presence
+      description: Returns the latest known presence of a subscribed contact or the
+        online member count of a subscribed group. Each successful group read
+        keeps the subscription active for 60 seconds.
     post:
       tags:
         - Presences
@@ -3444,7 +3648,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CheckContactResponse"
+                $ref: "#/components/schemas/ResponseSuccess"
           description: OK
         "400":
           content:
@@ -3476,11 +3680,21 @@ paths:
               schema:
                 $ref: "#/components/schemas/ResponseError"
           description: Specified contact presence already subscribed
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Group is not eligible for presence tracking
         "500":
           $ref: "#/components/responses/Error"
       deprecated: false
       operationId: subscribePresence
       summary: Subscribe to presence
+      description: Starts tracking presence for a contact or an eligible group with 9
+        to 1024 members. Group subscriptions start in the pending state, refresh
+        every 30 seconds while active, and expire after 60 seconds without a
+        read or when the channel disconnects.
     put:
       tags:
         - Presences
@@ -3521,6 +3735,8 @@ paths:
       deprecated: false
       operationId: sendPresence
       summary: Send typing or recording presence
+      description: Shows or clears the typing or voice-recording indicator in a
+        contact or group chat, optionally clearing it after a specified delay.
   /groups:
     get:
       tags:
@@ -4227,6 +4443,9 @@ paths:
       deprecated: false
       operationId: sendGroupInvite
       summary: Send group invite link
+      description: Sends the group invitation link identified by `InviteCode` to the
+        recipient specified in `to`. It does not join the connected account to
+        the group.
     get:
       tags:
         - Groups
@@ -4264,6 +4483,8 @@ paths:
       deprecated: false
       operationId: getGroupMetadataByInviteCode
       summary: Get group info by invite code
+      description: Returns information about the WhatsApp group associated with the
+        invitation code without joining the group.
   /groups/{GroupID}/applications:
     get:
       tags:
@@ -4379,6 +4600,8 @@ paths:
       deprecated: false
       operationId: getStories
       summary: Get list of stories
+      description: Returns a list of WhatsApp Status updates (stories) available to
+        the connected account.
     post:
       tags:
         - Stories
@@ -4680,12 +4903,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ResponseError"
-          description: Specified story not found
+          description: Specified story not found or revoked
         "500":
           $ref: "#/components/responses/Error"
       deprecated: false
       operationId: getStory
       summary: Get story
+      description: Returns a WhatsApp Status update. Revoked stories return HTTP 404.
     put:
       tags:
         - Stories
@@ -4718,6 +4942,8 @@ paths:
       deprecated: false
       operationId: copyStory
       summary: Copy story
+      description: Republishes the specified story to the connected account's WhatsApp
+        Status, optionally choosing who can view it.
   /statuses/{MessageID}:
     get:
       tags:
@@ -4750,6 +4976,8 @@ paths:
       deprecated: false
       operationId: getMessageViewStatuses
       summary: Get message or story view statuses
+      description: Returns delivery, read, and view records for the specified outgoing
+        group messages or story
   /newsletters:
     get:
       tags:
@@ -5200,6 +5428,53 @@ paths:
       operationId: addNewsletterMessagePaidPartnership
       summary: Label newsletter message as paid partnership
       description: Adds a paid partnership label to a WhatsApp Channel message
+  /newsletters/{NewsletterID}/messages/{MessageID}/ai_content:
+    post:
+      tags:
+        - Newsletters
+      parameters:
+        - $ref: "#/components/parameters/NewsletterID"
+        - $ref: "#/components/parameters/MessageID"
+      responses:
+        "200":
+          description: Result of adding the AI content label
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                properties:
+                  success:
+                    type: boolean
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Wrong request parameters or unsupported message type
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Need channel authorization for this action
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Specified newsletter message not found
+        "500":
+          $ref: "#/components/responses/Error"
+      deprecated: false
+      operationId: addNewsletterMessageAIContent
+      summary: Label newsletter message as AI content
+      description: Adds an AI content label to an existing WhatsApp Channel image or
+        video post. Question posts and other message types are not supported.
+        The label is added after publication; this operation has no request
+        body. Success reports WhatsApp confirmation and does not guarantee that
+        a local copy of the message was updated.
   /newsletters/{NewsletterID}/invite/{ContactID}:
     post:
       tags:
@@ -5999,7 +6274,18 @@ paths:
                 $ref: "#/components/schemas/ResponseError"
           description: Specified order not found
         "500":
-          $ref: "#/components/responses/Error"
+          description: Internal Error
+          x-error-message-from-exception: true
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+              examples:
+                commerce_unavailable:
+                  value:
+                    error:
+                      code: 500
+                      message: WhatsApp commerce features are not available (2498048).
       deprecated: false
       operationId: getOrderItems
       summary: Get order items
@@ -6055,6 +6341,8 @@ paths:
       deprecated: false
       operationId: sendCatalog
       summary: Send catalog by Contact ID (phone number)
+      description: Sends a link and preview for the catalog of the business identified
+        by `ContactID` to the recipient specified in `to`.
   /business/collections:
     post:
       tags:
@@ -6410,6 +6698,7 @@ paths:
       deprecated: false
       operationId: getLabelAssociations
       summary: Get objects associated with label
+      description: Returns the chats associated with the specified WhatsApp Business label.
     patch:
       tags:
         - Labels
@@ -7249,6 +7538,38 @@ paths:
       summary: Create call event
       description: This method is responsible for creating a call event.
   /calls/{CallID}:
+    get:
+      tags:
+        - Calls
+      parameters:
+        - $ref: "#/components/parameters/CallID"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallInfo"
+          description: Call information
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Need channel authorization to get a call
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Call not found
+        "500":
+          $ref: "#/components/responses/Error"
+      deprecated: false
+      operationId: getCall
+      summary: Get call information
+      description: The method returns call information currently available on the
+        connected channel. It does not request call history directly from
+        WhatsApp servers.
     delete:
       tags:
         - Calls
@@ -7360,6 +7681,99 @@ paths:
       operationId: createGroupCallLink
       summary: Create group video call link
       description: This method creates a link for starting a group video call.
+  /bots:
+    get:
+      tags:
+        - Bots
+      responses:
+        "200":
+          $ref: "#/components/responses/BotList"
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Need channel authorization to get bots
+        "500":
+          $ref: "#/components/responses/Error"
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: WhatsApp bot service returned an unexpected response
+      deprecated: false
+      operationId: getBotList
+      summary: Get bots
+      description: Returns catalog bots and resolvable UGC bots found in the account
+        chats. Non-fatal WhatsApp limitations are reported in warnings.
+  /bots/{BotID}/messages:
+    post:
+      tags:
+        - Bots
+      parameters:
+        - $ref: "#/components/parameters/BotID"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MessagePropsText"
+            example:
+              body: Hello! What can you help me with?
+        description: Text message to an AI bot
+        required: true
+      responses:
+        "200":
+          $ref: "#/components/responses/SentMessage"
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Wrong request parameters
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Need channel authorization for send message
+        "402":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Trial version limit exceeded
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: WhatsApp rejected messaging this bot for this account
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Specified bot not found
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Too many requests
+        "500":
+          $ref: "#/components/responses/Error"
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: WhatsApp bot service returned an unexpected response
+      deprecated: false
+      operationId: sendBotMessage
+      summary: Send text message to AI bot
+      description: Sends a text prompt to an AI bot in a private chat. The bot
+        response is delivered asynchronously as an incoming message.
 components:
   parameters:
     wakeup:
@@ -7371,11 +7785,15 @@ components:
       in: query
     platform:
       name: platform
-      description: "Browser name, OS name, OS version separated by commas. Example:
-        'Safari,Windows,10.0.19044' or 'Desktop,Mac OS,11.6.3'"
+      description: Browser name, OS name, and OS version separated by commas. Used
+        only when the channel has no saved device profile. Supported
+        combinations are Chrome with Windows and Chrome or Safari with Mac OS.
+        Unknown, incompatible, or outdated values are automatically replaced
+        with a suitable current built-in profile. The selected profile is then
+        saved and remains stable across restarts.
       schema:
         type: string
-        example: Chrome,Whapi,1.6.0
+        example: Chrome,Windows,10.0.26200
       in: query
     channel_type:
       name: channel_type
@@ -7563,7 +7981,8 @@ components:
       explode: false
       description: Contact or group id
       schema:
-        oneOf:
+        pattern: ^(?:\d+(?:@(?:s\.whatsapp\.net|c\.us|lid))?|\d+(?:-\d+)?@g\.us)$
+        anyOf:
           - $ref: "#/components/schemas/ContactID"
           - $ref: "#/components/schemas/ChatID"
       in: path
@@ -7733,7 +8152,7 @@ components:
       name: AssociationID
       style: simple
       explode: false
-      description: Chat ID or Message ID for label association
+      description: Chat ID for label association
       schema:
         $ref: "#/components/schemas/ChatID"
       in: path
@@ -7754,6 +8173,15 @@ components:
       description: Call ID
       schema:
         $ref: "#/components/schemas/CallID"
+      in: path
+      required: true
+    BotID:
+      name: BotID
+      style: simple
+      explode: false
+      description: WhatsApp ID of an AI bot returned by GET /bots or a valid UGC bot JID
+      schema:
+        $ref: "#/components/schemas/BotID"
       in: path
       required: true
   requestBodies:
@@ -7786,6 +8214,7 @@ components:
             pass_through: false
             sent_status: false
             auto_read_messages: false
+            locale: pt-BR
             proxy: socks5://login:password@167.160.89.124:10030
     WebhookTest:
       description: Options for webhook test
@@ -8069,19 +8498,19 @@ components:
               failed:
                 type: array
                 items:
-                  $ref: "#/components/schemas/ContactID"
+                  $ref: "#/components/schemas/DataModeIdentity"
               processed:
                 type: array
                 items:
-                  $ref: "#/components/schemas/ContactID"
+                  $ref: "#/components/schemas/DataModeIdentity"
             required:
               - result
             example:
               success: true
               failed:
-                - 1234567890
+                - 1234567890@s.whatsapp.net
               processed:
-                - 1234567890
+                - 1234567890@s.whatsapp.net
       description: OK
     GroupInfoByInviteCode:
       content:
@@ -8298,6 +8727,12 @@ components:
           schema:
             $ref: "#/components/schemas/CreateGroupCallLinkResponse"
       description: OK
+    BotList:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/BotList"
+      description: OK
   schemas:
     ResponseError:
       title: ResponseError
@@ -8323,7 +8758,7 @@ components:
           description: The messages array contains all messages that were sent to the
             webhook URL. Sent on event "messages.post" or "messages.put"
           items:
-            $ref: "#/components/schemas/Message"
+            $ref: "#/components/schemas/WebhookMessage"
         messages_updates:
           type: array
           description: The messages updates array contains all messages updates that were
@@ -8337,7 +8772,7 @@ components:
           items:
             $ref: "#/components/schemas/MessageID"
         messages_removed_all:
-          type: string
+          $ref: "#/components/schemas/DataModeIdentity"
           description: The messages removed all contains the chat ID of the chat that was
             cleared. Sent on event "messages.delete"
           example: 1234567890@s.whatsapp.net
@@ -8364,7 +8799,7 @@ components:
           description: The chats removed array contains all chats removed that were sent
             to the webhook URL. Sent on event "chats.delete"
           items:
-            $ref: "#/components/schemas/ChatID"
+            $ref: "#/components/schemas/DataModeIdentity"
         contacts_updates:
           type: array
           description: The contacts updates array contains all contacts updates that were
@@ -8483,6 +8918,49 @@ components:
         icon:
           type: string
           description: Update user icon in base64/url.
+    UserUsername:
+      title: UserUsername
+      type: object
+      properties:
+        username:
+          type: string
+          nullable: true
+          description: Username associated with the current WhatsApp account
+        state:
+          type: string
+          nullable: true
+          enum:
+            - ACTIVE
+            - RESERVED
+          description: Current username state
+        pin:
+          type: string
+          nullable: true
+          description: Username PIN returned by WhatsApp, when available
+      required:
+        - username
+        - state
+        - pin
+    SetUserUsernameRequest:
+      title: SetUserUsernameRequest
+      type: object
+      properties:
+        username:
+          type: string
+          nullable: true
+          description: Username to set or reserve. Use null to remove the current username.
+        reserve:
+          type: boolean
+          default: false
+          description: Reserve the username instead of activating it immediately
+        source:
+          type: string
+          description: Username source passed to WhatsApp when reserving it
+        session_id:
+          type: string
+          description: Optional WhatsApp username reservation session identifier
+      required:
+        - username
     ChangeStatusRequest:
       title: Change status request
       type: object
@@ -9076,6 +9554,14 @@ components:
           enum:
             - online
             - offline
+    ResponseSuccess:
+      title: ResponseSuccess
+      type: object
+      properties:
+        success:
+          type: boolean
+      required:
+        - result
     SendPresenceRequest:
       title: Send presence request
       required:
@@ -9149,7 +9635,7 @@ components:
               description: Group creation timestamp
               example: 1675964377
             created_by:
-              $ref: "#/components/schemas/ContactID"
+              $ref: "#/components/schemas/DataModeIdentity"
             unprocessed_participants:
               type: array
               description: Сontacts that could not be added to the group
@@ -9733,6 +10219,90 @@ components:
           example: 1810202551
       required:
         - start_time
+    CallInfo:
+      title: Call information
+      type: object
+      required:
+        - id
+        - chat_id
+        - from
+        - status
+        - timestamp
+      properties:
+        id:
+          description: The ID of the call.
+          type: string
+        chat_id:
+          description: The ID of the chat associated with the call.
+          $ref: "#/components/schemas/DataModeIdentity"
+        from:
+          description: The ID of the contact that initiated the call.
+          $ref: "#/components/schemas/DataModeIdentity"
+        status:
+          description: Current coarse call lifecycle status.
+          type: string
+          enum:
+            - initiated
+            - ringing
+            - missed
+            - canceled
+            - answered
+            - ended
+        result:
+          $ref: "#/components/schemas/CallResult"
+        reason:
+          description: Raw WhatsApp signaling reason when supplied and adding information
+            beyond the normalized result.
+          type: string
+        timestamp:
+          description: Timestamp of the latest call lifecycle event in Unix milliseconds.
+          type: integer
+          format: int64
+        started_at:
+          description: Call offer/start time as a Unix timestamp in milliseconds.
+          type: integer
+          format: int64
+        answered_at:
+          description: Call answer time as a Unix timestamp in milliseconds, when observed.
+          type: integer
+          format: int64
+        ended_at:
+          description: Actual call end time as a Unix timestamp in milliseconds. Omitted
+            when the end was not observed or cannot be derived reliably.
+          type: integer
+          format: int64
+        duration_seconds:
+          description: Connected call duration in seconds, when known. This does not
+            include ringing time.
+          type: integer
+          format: int64
+          minimum: 0
+        duration_source:
+          $ref: "#/components/schemas/CallDurationSource"
+        direction:
+          description: Call direction normalized from the call creator and the current
+            WhatsApp account, when available.
+          type: string
+          enum:
+            - incoming
+            - outgoing
+        group_call:
+          description: Whether this is a group call.
+          type: boolean
+        video_call:
+          description: Whether this is a video call.
+          type: boolean
+        offline_call:
+          description: Whether the signaling event was received offline.
+          type: boolean
+        latency:
+          description: Signaling latency in milliseconds.
+          type: integer
+          format: int64
+        participants:
+          type: array
+          items:
+            $ref: "#/components/schemas/CallParticipant"
     RejectCallRequest:
       title: RejectCallRequest
       type: object
@@ -9750,6 +10320,15 @@ components:
           description: Optional start time of the call in UNIX timestamp seconds
       required:
         - start_time
+    MessagePropsText:
+      title: Message text unique parameters
+      type: object
+      required:
+        - body
+      properties:
+        body:
+          description: Message text
+          type: string
     ChatID:
       type: string
       description: Chat ID
@@ -9758,6 +10337,10 @@ components:
       type: string
       description: Contact ID
       pattern: ^([\d]{7,15})?(@lid|@s.whatsapp.net)?$
+    BotID:
+      title: Bot ID
+      type: string
+      description: WhatsApp ID of an AI bot
     CallID:
       type: string
       description: Call ID
@@ -9886,6 +10469,12 @@ components:
             operation.
           type: string
           pattern: ^socks5h?:\/\/(\S+):(\S+)@(((?:[0-9]{1,3}\.){3}[0-9]{1,3})|[a-zA-Z0-9.-]+):([0-9]{1,5})$|^$
+        proxy_trust_filters:
+          description: Helps custom proxies connect to WhatsApp on networks filtered by
+            Netspark/Rimon or NetFree by accepting these providers'
+            certificates. Disabled by default. Contact us if you need support
+            for another provider.
+          type: boolean
         mobile_proxy:
           description: Service proxy for mobile authorization. Beta-only parameter;
             ignored in the production version.
@@ -9893,7 +10482,9 @@ components:
         offline_mode:
           description: When true, API will not send online status to the server on
             connection. This will allow you to receive push notifications to
-            devices connected to the number. Working after reconnect.
+            devices connected to the number. The channel restarts automatically
+            to apply this setting. You do not need to link your WhatsApp account
+            again.
           default: false
           type: boolean
         full_history:
@@ -9908,6 +10499,12 @@ components:
             need to mark each message as read manually through the API.
           default: false
           type: boolean
+        locale:
+          description: Preferred language settings for the channel. Some endpoints may use
+            this value. If left empty, the phone's primary language is used when
+            WhatsApp settings are synced.
+          default: ""
+          type: string
         mock_pairing_code:
           description: Fixed 8-character pairing code for link-code authorization. When
             omitted or empty, a random code is generated for every request.
@@ -9974,6 +10571,25 @@ components:
           type: string
           description: The auth code
           example: 123-456
+    BotList:
+      title: Bot list
+      type: object
+      properties:
+        bots:
+          type: array
+          items:
+            $ref: "#/components/schemas/Bot"
+        count:
+          type: integer
+          format: int32
+        warnings:
+          type: array
+          description: Non-fatal WhatsApp limitations that made the returned bot list
+            partial.
+          items:
+            $ref: "#/components/schemas/BotListWarning"
+      required:
+        - bots
     BusinessCollection:
       title: Business Collection
       type: object
@@ -10021,7 +10637,7 @@ components:
         - $ref: "#/components/schemas/BusinessProfileCustom"
         - properties:
             id:
-              $ref: "#/components/schemas/UserID"
+              $ref: "#/components/schemas/DataModeIdentity"
     Chat:
       title: Chat
       type: object
@@ -10038,6 +10654,9 @@ components:
           type: string
           description: Chat name
           example: Chat name
+        username:
+          type: string
+          description: WhatsApp username without the leading @
         type:
           type: string
           description: Chat type
@@ -10045,6 +10664,7 @@ components:
           enum:
             - group
             - contact
+            - bot
             - broadcast
             - newsletter
             - stories
@@ -10090,6 +10710,15 @@ components:
           type: boolean
           description: Is chat read only
           example: false
+        restricted_chat:
+          type: boolean
+          readOnly: true
+          description: Whether WhatsApp's Restricted Chat privacy setting blocks sending
+            and receiving new messages on linked devices. Currently reported for
+            groups with known metadata; omitted when the setting is unknown.
+            Refresh group metadata after changing the setting on the primary
+            phone.
+          example: true
         not_spam:
           type: boolean
           description: Is chat not spam
@@ -10127,9 +10756,7 @@ components:
               description: Group name
               example: Group name
             name_owner:
-              type: string
-              description: Group name owner
-              example: Group name owner
+              $ref: "#/components/schemas/DataModeIdentity"
             name_at:
               type: integer
               description: Group name change timestamp
@@ -10139,9 +10766,7 @@ components:
               description: Group description
               example: Group description
             description_owner:
-              type: string
-              description: Group description owner
-              example: Group description owner
+              $ref: "#/components/schemas/DataModeIdentity"
             description_id:
               type: string
               description: Group description ID
@@ -10160,7 +10785,7 @@ components:
               description: Group creation timestamp
               example: 1675964377
             created_by:
-              $ref: "#/components/schemas/ContactID"
+              $ref: "#/components/schemas/DataModeIdentity"
             suspended:
               type: boolean
               description: Is group suspended
@@ -10188,12 +10813,18 @@ components:
             adminAddMemberMode:
               type: boolean
               description: If only admins can add members
+            joinApprovalMode:
+              type: boolean
+              description: Whether joining the group requires admin approval. Corresponds to
+                approve_participants with policy admins (true) or anyone
+                (false). Omitted when the setting is unknown.
+              example: false
             ephemeral:
               type: number
               description: Group ephemeral timer
               example: 0
             performed_by:
-              $ref: "#/components/schemas/ChatID"
+              $ref: "#/components/schemas/DataModeIdentityOrLink"
             invite_code:
               type: string
               description: Group invite code
@@ -10259,12 +10890,21 @@ components:
         phone:
           type: string
           description: Phone number
+        lid:
+          type: string
+          description: Known WhatsApp LID, including the @lid domain. Present
+            independently of data_mode; contacts.patch reports LID rotation
+            through before_update.lid and after_update.lid.
+          example: 123456789012345@lid
         name:
           type: string
           description: Contact title from contact book
         pushname:
           type: string
           description: Account name from WA or WA Business name
+        username:
+          type: string
+          description: WhatsApp username without the leading @
         is_business:
           type: boolean
           description: Is a business account
@@ -10298,7 +10938,7 @@ components:
       title: Contacts
       type: array
       items:
-        $ref: "#/components/schemas/ContactID"
+        $ref: "#/components/schemas/DataModeIdentity"
     ContactsList:
       title: List of contacts
       type: object
@@ -10365,7 +11005,7 @@ components:
           description: Group creation timestamp
           example: 1675964377
         created_by:
-          $ref: "#/components/schemas/ContactID"
+          $ref: "#/components/schemas/DataModeIdentity"
         ephemeral:
           type: number
           description: Group ephemeral timer
@@ -10467,6 +11107,12 @@ components:
         - chats
         - checks
         - requests
+    DataModeIdentity:
+      title: Data mode identity
+      description: Identifier represented according to the configured data mode.
+      oneOf:
+        - $ref: "#/components/schemas/ChatID"
+        - $ref: "#/components/schemas/DataModeIdentityExtended"
     MediaFilesList:
       title: List of Media Files
       type: object
@@ -10493,7 +11139,9 @@ components:
           $ref: "#/components/schemas/MessageType"
         subtype:
           type: string
-          description: Message subtype
+          description: Message subtype. Paired image/video parents may have motion_photo,
+            hd_image, hd_video, or hevc_video. This describes the parent's role
+            and does not guarantee delivery of the associated child.
         chat_id:
           type: string
           description: Chat ID
@@ -10512,6 +11160,9 @@ components:
         from_name:
           type: string
           description: Pushname of the sender
+        username:
+          type: string
+          description: WhatsApp username of the incoming sender without the leading @
         source:
           $ref: "#/components/schemas/MessageSource"
         timestamp:
@@ -10524,6 +11175,8 @@ components:
           $ref: "#/components/schemas/StatusEnum"
         text:
           $ref: "#/components/schemas/MessageContentText"
+        markdown:
+          $ref: "#/components/schemas/MessageContentMarkdown"
         image:
           $ref: "#/components/schemas/MessageContentImage"
         video:
@@ -10550,8 +11203,12 @@ components:
           $ref: "#/components/schemas/MessageContentContact"
         contact_list:
           $ref: "#/components/schemas/MessageContentContacts"
+        template:
+          $ref: "#/components/schemas/MessageContentTemplate"
         interactive:
           $ref: "#/components/schemas/MessageContentInteractive"
+        interactive_response:
+          $ref: "#/components/schemas/MessageContentInteractiveResponse"
         poll:
           $ref: "#/components/schemas/MessageContentPoll"
         quiz:
@@ -10578,6 +11235,10 @@ components:
           $ref: "#/components/schemas/MessageContentProductItems"
         action:
           $ref: "#/components/schemas/MessageAction"
+        association:
+          $ref: "#/components/schemas/MessageAssociation"
+        album:
+          $ref: "#/components/schemas/MessageContentAlbum"
         context:
           $ref: "#/components/schemas/MessageContext"
         event:
@@ -10631,42 +11292,60 @@ components:
       title: New chat limit
       type: object
       properties:
-        limit:
-          type: number
-          description: Number of new individual chats allowed in the current cycle. -1
-            means WhatsApp did not report a limit.
-        used:
-          type: number
-          description: Number of new individual chats already used in the current cycle.
-            -1 means WhatsApp did not report usage.
-        remaining:
-          type: number
-          description: Number of new individual chats remaining in the current cycle. -1
-            means unavailable.
-        cycle_start_at:
-          type: number
-          nullable: true
-          description: Unix timestamp in seconds when the current cycle starts. Null means
-            WhatsApp did not report a usable timestamp.
-        cycle_end_at:
-          type: number
-          nullable: true
-          description: Unix timestamp in seconds when the current cycle ends. Null means
-            WhatsApp did not report a usable timestamp.
-        updated_at:
-          type: number
-          nullable: true
-          description: Unix timestamp in seconds when WhatsApp reported this state. Null
-            means WhatsApp did not report a usable timestamp.
-        status:
+        cap_type:
           type: string
-          description: WhatsApp status for the new chat limit.
+          description: WhatsApp cap type queried by this endpoint.
+          enum:
+            - individual_new_chat_thread
+          example: individual_new_chat_thread
+        is_capped:
+          type: boolean
+          description: Whether WhatsApp currently blocks starting new individual chats by
+            this cap.
+        cap_status:
+          type: string
+          description: Current WhatsApp cap status for starting new individual chats.
+            Expired cap cycles are reported as none.
           enum:
             - none
             - first_warning
             - second_warning
             - capped
           example: none
+        quota_limit:
+          type: number
+          nullable: true
+          description: Number of new individual chats allowed in the current cycle. Null
+            means the quota is not applicable or WhatsApp did not report it.
+        quota_used:
+          type: number
+          nullable: true
+          description: Number of new individual chats already used in the current cycle.
+            Null means the quota is not applicable or WhatsApp did not report
+            it.
+        quota_remaining:
+          type: number
+          nullable: true
+          description: Number of new individual chats remaining in the current cycle. Null
+            means unavailable or not applicable.
+        cycle_start_at:
+          type: number
+          nullable: true
+          description: Unix timestamp in seconds when the quota cycle reported by WhatsApp
+            starts. It may be present when cap_status is none. Null means
+            WhatsApp did not report a usable timestamp.
+        cycle_end_at:
+          type: number
+          nullable: true
+          description: Unix timestamp in seconds when the quota cycle reported by WhatsApp
+            ends. It may be present when cap_status is none and does not by
+            itself mean the cap is active. Null means WhatsApp did not report a
+            usable timestamp.
+        updated_at:
+          type: number
+          nullable: true
+          description: Unix timestamp in seconds when WhatsApp reported this state. Null
+            means WhatsApp did not report a usable timestamp.
         ote_status:
           type: string
           description: WhatsApp one-time extension status for the new chat limit.
@@ -10686,13 +11365,15 @@ components:
             - active_upgrade_available
           example: not_active
       required:
-        - limit
-        - used
-        - remaining
+        - cap_type
+        - is_capped
+        - cap_status
+        - quota_limit
+        - quota_used
+        - quota_remaining
         - cycle_start_at
         - cycle_end_at
         - updated_at
-        - status
         - ote_status
         - mv_status
     NewslettersList:
@@ -10729,10 +11410,16 @@ components:
       type: object
       properties:
         contact_id:
-          $ref: "#/components/schemas/ContactID"
+          $ref: "#/components/schemas/DataModeIdentity"
         last_seen:
-          description: Last seen timestamp
+          description: Last seen timestamp for a contact
           type: number
+        online_count:
+          description: Latest reported number of online group members. Omitted until
+            WhatsApp reports the group's presence.
+          type: integer
+          minimum: 0
+          maximum: 1024
         status:
           description: Presence status
           type: string
@@ -10775,16 +11462,18 @@ components:
       title: Reachout timelock
       type: object
       properties:
-        is_active:
+        is_restricted:
           type: boolean
-          description: Whether the account is currently limited from starting chats.
-        ends_at:
+          description: Whether WhatsApp currently restricts the account from starting chats.
+        restricted_until:
           type: number
           nullable: true
-          description: Unix timestamp in seconds when the limit ends, if reported.
-        type:
+          description: Unix timestamp in seconds when the active restriction ends, if
+            reported. Null when is_restricted is false.
+        restriction_type:
           type: string
-          description: WhatsApp limit type.
+          description: WhatsApp restriction type. Reported as default when is_restricted
+            is false.
           enum:
             - default
             - biz_quality
@@ -10807,9 +11496,9 @@ components:
             - restrict_all_companions
           example: default
       required:
-        - is_active
-        - ends_at
-        - type
+        - is_restricted
+        - restricted_until
+        - restriction_type
     StatusesList:
       title: List of view statuses
       type: object
@@ -10818,14 +11507,6 @@ components:
           properties:
             statuses:
               $ref: "#/components/schemas/Statuses"
-    ResponseSuccess:
-      title: ResponseSuccess
-      type: object
-      properties:
-        success:
-          type: boolean
-      required:
-        - result
     UpdateSettings:
       title: Update settings
       type: object
@@ -10852,9 +11533,11 @@ components:
               - pass_through
               - sent_status
               - proxy
+              - proxy_trust_filters
               - mobile_proxy
               - ignored_presences
               - auto_read_messages
+              - locale
               - mock_pairing_code
     QR:
       title: QR code
@@ -10935,6 +11618,37 @@ components:
         icon_full:
           type: string
           description: Profile avatar url.
+    Bot:
+      title: Bot
+      type: object
+      properties:
+        id:
+          type: string
+          description: Catalog WhatsApp ID or canonical UGC bot JID
+        chat_id:
+          type: string
+          description: Canonical bot chat JID used in messages and webhooks
+        persona_id:
+          type: string
+      required:
+        - id
+        - chat_id
+        - persona_id
+    BotListWarning:
+      title: Bot list warning
+      type: object
+      description: Non-fatal limitation that made a bot list response partial.
+      properties:
+        code:
+          type: integer
+          format: int32
+        message:
+          type: string
+        details:
+          type: string
+      required:
+        - code
+        - message
     BusinessCollections:
       title: Business Collection
       type: array
@@ -10958,10 +11672,6 @@ components:
           format: int32
           description: Offset of requested chats
           default: 0
-    UserID:
-      type: string
-      description: User ID
-      pattern: ^(?:[a-zA-Z0-9]{28}|me)$
     BusinessHours:
       title: Business Hours
       type: object
@@ -10994,6 +11704,42 @@ components:
           type: number
           example: 960
           description: Representation on hour in minutes. I.e 16 - 960
+    CallResult:
+      title: Call result
+      type: string
+      description: Detailed WhatsApp call outcome.
+      enum:
+        - connected
+        - rejected
+        - canceled
+        - accepted_elsewhere
+        - missed
+        - invalid
+        - unavailable
+        - upcoming
+        - failed
+        - abandoned
+        - ongoing
+        - unknown
+    CallDurationSource:
+      title: Call duration source
+      type: string
+      description: How the connected call duration was obtained. Omitted when the
+        duration is unknown.
+      enum:
+        - whatsapp
+        - derived
+    CallParticipant:
+      title: Call participant
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          description: WhatsApp participant ID.
+          $ref: "#/components/schemas/DataModeIdentity"
+        result:
+          $ref: "#/components/schemas/CallResult"
     Label:
       title: Label
       type: object
@@ -11081,6 +11827,23 @@ components:
           minItems: 1
           items:
             $ref: "#/components/schemas/ContactID"
+    DataModeIdentityExtended:
+      title: Extended data mode identity
+      description: Original WhatsApp identifier accompanied by its phone number.
+      type: object
+      required:
+        - id
+        - phone
+      properties:
+        id:
+          $ref: "#/components/schemas/ChatID"
+        phone:
+          type: string
+          description: Phone number without a WhatsApp domain.
+          pattern: ^\d{7,15}$
+        username:
+          type: string
+          description: WhatsApp username without the leading @.
     Event:
       title: Event
       type: object
@@ -11102,7 +11865,7 @@ components:
         - rank
       properties:
         id:
-          $ref: "#/components/schemas/ContactID"
+          $ref: "#/components/schemas/DataModeIdentity"
         rank:
           type: string
           description: Participant rank
@@ -11111,12 +11874,19 @@ components:
             - admin
             - member
             - creator
+    DataModeIdentityOrLink:
+      title: Data mode identity or link
+      description: Identifier represented according to the configured data mode, or
+        link when the action has no known initiator.
+      oneOf:
+        - $ref: "#/components/schemas/DataModeIdentity"
+        - $ref: "#/components/schemas/DataModeIdentityLink"
     GroupApplicationChange:
       title: Group applications change list
       type: object
       properties:
         chatId:
-          $ref: "#/components/schemas/ChatID"
+          $ref: "#/components/schemas/DataModeIdentity"
         success:
           type: boolean
           description: result of operation
@@ -11133,7 +11903,7 @@ components:
       type: object
       properties:
         chatId:
-          $ref: "#/components/schemas/ChatID"
+          $ref: "#/components/schemas/DataModeIdentity"
         request_method:
           type: string
           description: Application request method
@@ -11187,6 +11957,7 @@ components:
       description: Message type
       enum:
         - text
+        - markdown
         - image
         - video
         - gif
@@ -11210,7 +11981,9 @@ components:
         - admin_invite
         - product
         - catalog
+        - template
         - interactive
+        - interactive_response
         - reply
         - poll
         - quiz
@@ -11264,6 +12037,29 @@ components:
         - $ref: "#/components/schemas/ActionButtons"
         - $ref: "#/components/schemas/ActionList"
         - $ref: "#/components/schemas/ViewOnce"
+    MessageContentMarkdown:
+      title: Markdown message content
+      type: object
+      description: Structured Markdown bot response as represented by WhatsApp Web.
+      properties:
+        body:
+          type: string
+          description: Display text extracted from legacy fragments or unified response
+            primitives.
+        fragments:
+          type: array
+          items:
+            $ref: "#/components/schemas/MessageContentMarkdownFragment"
+        unified_response:
+          type: object
+          description: Parsed WhatsApp unified-response JSON, when supplied by the bot.
+          additionalProperties: {}
+        unified_response_raw:
+          type: string
+          format: byte
+          description: Original unified-response bytes when they are not valid JSON.
+      required:
+        - fragments
     MessageContentImage:
       title: Content image message
       type: object
@@ -11338,7 +12134,7 @@ components:
               description: Checksum
               type: string
             catalog_id:
-              $ref: "#/components/schemas/ContactID"
+              $ref: "#/components/schemas/DataModeIdentity"
             newsletter_id:
               $ref: "#/components/schemas/NewsletterID"
             invite_code:
@@ -11460,13 +12256,179 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/VCard"
+    MessageContentTemplate:
+      title: Message content template
+      type: object
+      description: Template envelope for a message containing a WhatsApp Flow button
+      required:
+        - type
+        - native_flow
+      properties:
+        type:
+          type: string
+          enum:
+            - flow
+          description: Template content subtype
+        header:
+          type: string
+          description: Visible template header text
+        body:
+          type: string
+          description: Visible template body text
+        footer:
+          type: string
+          description: Visible template footer text
+        buttons:
+          type: array
+          description: Compatibility view of the template Flow buttons
+          items:
+            $ref: "#/components/schemas/MessageInteractiveButton"
+        template_id:
+          type: string
+          description: WhatsApp template ID
+        native_flow:
+          $ref: "#/components/schemas/MessageNativeFlow"
+        cta_disabled:
+          type: boolean
+          description: Whether WhatsApp disabled the Flow call-to-action after the Flow
+            was submitted
+        id:
+          type: string
+          description: Media ID when the template header contains media
+        link:
+          type: string
+          description: Link to template header media
+        mime_type:
+          type: string
+          description: Template header media MIME type
+        file_size:
+          type: integer
+          format: int64
+          description: Template header media size
+        file_name:
+          type: string
+          description: Template header media file name
+        sha256:
+          type: string
+          description: Template header media checksum
+        timestamp:
+          type: number
+          description: Template header media timestamp
+        preview:
+          type: string
+          description: Base64-encoded template header media preview
+        width:
+          type: integer
+          description: Template header media width
+        height:
+          type: integer
+          description: Template header media height
+        seconds:
+          type: integer
+          description: Template header video duration
+        view_once:
+          type: boolean
+          description: Whether the template message is view once
     MessageContentInteractive:
       title: Message content interactive
       type: object
-      allOf:
-        - $ref: "#/components/schemas/MessagePropsInteractive"
-        - $ref: "#/components/schemas/MediaFile"
-        - $ref: "#/components/schemas/ViewOnce"
+      description: Incoming native interactive message, with a WABA-style subtype for
+        Flow messages and submitted Flow responses
+      properties:
+        type:
+          type: string
+          enum:
+            - flow
+            - nfm_reply
+          description: WABA interactive subtype; absent for non-Flow native interactive
+            messages
+        header:
+          type: string
+          description: Visible interactive header text
+        body:
+          type: string
+          description: Visible interactive body text
+        footer:
+          type: string
+          description: Visible interactive footer text
+        buttons:
+          type: array
+          description: Compatibility view of the native interactive buttons
+          items:
+            $ref: "#/components/schemas/MessageInteractiveButton"
+        template_id:
+          type: string
+          description: WhatsApp template ID when the interactive message arrived as an
+            interactiveMessageTemplate
+        native_flow:
+          $ref: "#/components/schemas/MessageNativeFlow"
+        nfm_reply:
+          $ref: "#/components/schemas/MessageNfmReply"
+        cta_disabled:
+          type: boolean
+          description: Whether WhatsApp disabled the Flow call-to-action after the Flow
+            was submitted
+        id:
+          type: string
+          description: Media ID when the interactive header contains media
+        link:
+          type: string
+          description: Link to interactive header media
+        mime_type:
+          type: string
+          description: Interactive header media MIME type
+        file_size:
+          type: integer
+          format: int64
+          description: Interactive header media size in bytes
+        file_name:
+          type: string
+          description: Interactive header media file name
+        sha256:
+          type: string
+          description: Interactive header media checksum
+        timestamp:
+          type: number
+          description: Interactive header media timestamp
+        preview:
+          type: string
+          description: Base64-encoded interactive header media preview
+        width:
+          type: integer
+          description: Interactive header media width
+        height:
+          type: integer
+          description: Interactive header media height
+        seconds:
+          type: integer
+          description: Interactive header video duration
+        view_once:
+          type: boolean
+          description: Whether the interactive message is view once
+    MessageContentInteractiveResponse:
+      title: Message content interactive response
+      description: Response submitted from a non-Flow interactive native message
+      type: object
+      required:
+        - type
+        - native_flow
+      properties:
+        type:
+          type: string
+          enum:
+            - native_flow
+        body:
+          type: string
+          description: Visible response body
+        body_format:
+          type: integer
+          format: int32
+          enum:
+            - 0
+            - 1
+          description: InteractiveResponseMessage body format (0 DEFAULT, 1 EXTENSIONS_1)
+        native_flow:
+          $ref: "#/components/schemas/MessageNativeFlowResponse"
     MessageContentPoll:
       title: Message content poll
       type: object
@@ -11562,7 +12524,7 @@ components:
           description: Order ID
           type: string
         seller:
-          type: string
+          $ref: "#/components/schemas/DataModeIdentity"
           description: Seller ID (Contact ID)
         title:
           type: string
@@ -11618,7 +12580,7 @@ components:
       properties:
         catalog_id:
           description: Catalog ID
-          type: string
+          $ref: "#/components/schemas/DataModeIdentity"
         product_id:
           description: Product ID
           type: string
@@ -11685,6 +12647,67 @@ components:
           $ref: "#/components/schemas/EventResponse"
         answer:
           $ref: "#/components/schemas/QuestionAnswer"
+        participant:
+          $ref: "#/components/schemas/DataModeIdentity"
+    MessageAssociation:
+      title: Message association
+      type: object
+      description: A link to another message. The associated message keeps its own
+        type and content. A link does not guarantee that the target or its media
+        has been delivered.
+      required:
+        - type
+        - target
+      properties:
+        type:
+          type: string
+          description: Association kind from WhatsApp. Unsupported future values are
+            returned as unknown; this does not change the message content type.
+          enum:
+            - unknown
+            - media_album
+            - bot_plugin
+            - event_cover_image
+            - status_poll
+            - hd_video
+            - status_external_reshare
+            - media_poll
+            - status_add_yours
+            - status_notification
+            - hd_image
+            - sticker_annotation
+            - motion_photo
+            - status_link_action
+            - view_all_replies
+            - status_add_yours_ai_imagine
+            - status_question
+            - status_add_yours_diwali
+            - status_reaction
+            - hevc_video
+            - poll_add_option
+            - av1_video
+            - streamed_hd_video
+        target:
+          type: string
+          description: Public message ID of the parent. The parent may arrive before or
+            after this message.
+        index:
+          type: integer
+          format: int32
+          description: Original messageIndex, when explicitly supplied by WhatsApp. No
+            index is synthesized from delivery time or ordering.
+    MessageContentAlbum:
+      title: Message content album
+      type: object
+      description: Album parent. Its image/video messages have their own IDs and may
+        reference this message through association.
+      properties:
+        expectedImageCount:
+          type: integer
+          description: Expected number of images, as declared by WhatsApp.
+        expectedVideoCount:
+          type: integer
+          description: Expected number of videos, as declared by WhatsApp.
     MessageContext:
       title: Message context
       description: ""
@@ -11697,11 +12720,17 @@ components:
           type: integer
           format: int32
           description: Count fo forwarding message
+        forwarded_newsletter:
+          $ref: "#/components/schemas/MessageContextForwardedNewsletter"
         mentions:
           type: array
           items:
-            type: string
+            $ref: "#/components/schemas/DataModeIdentity"
           description: The numbers of the mentioned users
+        mention_all:
+          type: boolean
+          description: True when the message mentions all group participants. Omitted
+            otherwise.
         ad:
           $ref: "#/components/schemas/MessageContextAD"
         conversion:
@@ -11709,6 +12738,11 @@ components:
         paid_partnership:
           type: boolean
           description: True if a WhatsApp Channel message is labelled as a paid partnership
+        ai_content:
+          type: boolean
+          description: True if a WhatsApp Channel message has an AI content signal from
+            self-disclosure or embedded C2PA/IPTC provenance metadata. Label
+            visibility depends on the WhatsApp client.
         quoted_id:
           type: string
           description: ID of quoted message
@@ -11717,7 +12751,7 @@ components:
         quoted_content:
           $ref: "#/components/schemas/MessageContent"
         quoted_author:
-          type: string
+          $ref: "#/components/schemas/DataModeIdentity"
           description: Whatsapp ID of quoted message author
         ephemeral:
           type: integer
@@ -11832,6 +12866,7 @@ components:
       type: object
       oneOf:
         - $ref: "#/components/schemas/MessageContentText"
+        - $ref: "#/components/schemas/MessageContentMarkdown"
         - $ref: "#/components/schemas/MessageContentImage"
         - $ref: "#/components/schemas/MessageContentVideo"
         - $ref: "#/components/schemas/MessageContentAudio"
@@ -11844,17 +12879,20 @@ components:
         - $ref: "#/components/schemas/MessageContentLiveLocation"
         - $ref: "#/components/schemas/MessageContentContact"
         - $ref: "#/components/schemas/MessageContentContacts"
+        - $ref: "#/components/schemas/MessageContentTemplate"
         - $ref: "#/components/schemas/MessageContentInteractive"
+        - $ref: "#/components/schemas/MessageContentInteractiveResponse"
         - $ref: "#/components/schemas/MessageContentPoll"
         - $ref: "#/components/schemas/MessageContentQuiz"
         - $ref: "#/components/schemas/MessageContentQuestion"
+        - $ref: "#/components/schemas/MessageContentAlbum"
         - $ref: "#/components/schemas/MessageContentReply"
     QuizResult:
       title: Quiz result
       type: object
       properties:
         participant:
-          $ref: "#/components/schemas/ContactID"
+          $ref: "#/components/schemas/DataModeIdentity"
         answers:
           type: array
           description: Selected quiz answers
@@ -11869,7 +12907,7 @@ components:
       type: object
       properties:
         participant:
-          $ref: "#/components/schemas/ContactID"
+          $ref: "#/components/schemas/DataModeIdentity"
         response:
           type: string
           description: Response
@@ -11887,7 +12925,7 @@ components:
       type: object
       properties:
         participant:
-          $ref: "#/components/schemas/ContactID"
+          $ref: "#/components/schemas/DataModeIdentity"
         text:
           type: string
           description: Answer text
@@ -11982,15 +13020,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Button"
-    MessagePropsText:
-      title: Message text unique parameters
-      type: object
-      required:
-        - body
-      properties:
-        body:
-          description: Message text
-          type: string
     HSMButton:
       title: Button
       type: object
@@ -12031,38 +13060,117 @@ components:
               description: Optional. Base64 encoded preview of the media. In JPEG format.
               type: string
         - $ref: "#/components/schemas/Size"
-    MessagePropsInteractive:
-      title: Message interactive unique parameters
+    MessageInteractiveButton:
+      title: Interactive message button
+      description: Compatibility view of a decoded native interactive button
       type: object
       properties:
-        header:
-          type: object
-          description: Header of interactive
-          properties:
-            text:
-              type: string
-        body:
-          type: object
-          description: Body of interactive
-          properties:
-            text:
-              type: string
-              description: Text of body
-        footer:
-          type: object
-          description: Footer of interactive
-          properties:
-            text:
-              type: string
-              description: Text of footer
-        action:
-          $ref: "#/components/schemas/InteractiveAction"
         type:
-          $ref: "#/components/schemas/InteractiveType"
+          type: string
+          description: Native Flow button name
+        text:
+          type: string
+          description: Button display text when present
+        id:
+          type: string
+          description: Button ID when present
+        phone_number:
+          type: string
+          description: Button phone number when present
+        copy_code:
+          type: string
+          description: Button copy code when present
+        url:
+          type: string
+          description: Button URL when present
+        merchant_url:
+          type: string
+          description: Button merchant URL when present
+    MessageNativeFlow:
+      title: Native Flow message
+      description: Full NativeFlowMessage payload decoded from an incoming interactive
+        message
+      type: object
+      properties:
+        message_version:
+          type: integer
+          format: int32
+          description: NativeFlowMessage protobuf messageVersion
+        message_params_json:
+          type: string
+          description: Original NativeFlowMessage messageParamsJson value
+        message_params:
+          type: object
+          additionalProperties: {}
+          description: Parsed messageParamsJson object when it is valid JSON
+        buttons:
+          type: array
+          items:
+            $ref: "#/components/schemas/MessageNativeFlowButton"
+    MessageNfmReply:
+      title: Native Flow reply
+      type: object
+      description: WABA-style nfm_reply payload produced when a user submits a Flow
       required:
-        - action
-        - type
-        - body
+        - name
+      properties:
+        name:
+          type: string
+          enum:
+            - flow
+          description: WABA native Flow reply name
+        body:
+          type: string
+          description: Visible reply body, normally Sent
+        body_format:
+          type: integer
+          format: int32
+          description: Original NativeFlowResponseMessage body format
+        response_json:
+          type: string
+          description: Original NativeFlowResponseMessage paramsJson value exposed as WABA
+            response_json
+        response:
+          type: object
+          additionalProperties: {}
+          description: Parsed response_json object when it is valid JSON
+        native_flow_name:
+          type: string
+          description: Original WhatsApp Web NativeFlowResponseMessage name, for example
+            galaxy_message
+        version:
+          type: integer
+          format: int32
+          description: NativeFlowResponseMessage protobuf version
+        response_message:
+          type: object
+          additionalProperties: {}
+          description: Parsed nested or legacy Flow response_message object when it is
+            valid JSON
+    MessageNativeFlowResponse:
+      title: Native Flow response
+      description: Full NativeFlowResponseMessage payload decoded from a non-Flow
+        interactive response
+      type: object
+      properties:
+        name:
+          type: string
+          description: Native Flow response name
+        version:
+          type: integer
+          format: int32
+          description: NativeFlowResponseMessage protobuf version
+        params_json:
+          type: string
+          description: Original NativeFlowResponseMessage paramsJson value
+        params:
+          type: object
+          additionalProperties: {}
+          description: Parsed paramsJson object when it is valid JSON
+        response:
+          type: object
+          additionalProperties: {}
+          description: Parsed nested response_message object when it is valid JSON
     MessagePropsLinkPreview:
       title: Preview link send parameters
       description: If 'body' contains a link, this props can be used to create custom
@@ -12083,6 +13191,59 @@ components:
           description: Base64 encoded image for mini version link preview. In JPEG format
       required:
         - title
+    MessageContentMarkdownFragment:
+      title: Markdown fragment
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+            - unknown
+            - grid_image
+            - text
+            - inline_image
+            - table
+            - code
+            - dynamic
+            - map
+            - latex
+            - content_items
+        text:
+          type: string
+          description: Text carried by the fragment.
+        table:
+          $ref: "#/components/schemas/MessageContentMarkdownTable"
+        metadata:
+          type: object
+          description: Type-specific WhatsApp fragment metadata preserved for clients.
+          additionalProperties: {}
+      required:
+        - type
+    MessageContentMarkdownTable:
+      title: Markdown table
+      type: object
+      properties:
+        title:
+          type: string
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/MessageContentMarkdownTableRow"
+      required:
+        - rows
+    MessageContentMarkdownTableRow:
+      title: Markdown table row
+      type: object
+      properties:
+        cells:
+          type: array
+          items:
+            type: string
+        is_heading:
+          type: boolean
+      required:
+        - cells
+        - is_heading
     Currency:
       description: Currency
       type: string
@@ -12296,7 +13457,7 @@ components:
           type: array
           description: List of users who voted for this option
           items:
-            $ref: "#/components/schemas/ContactID"
+            $ref: "#/components/schemas/DataModeIdentity"
       required:
         - id
         - name
@@ -12390,6 +13551,20 @@ components:
         button:
           description: Button text for list of message
           type: string
+    MessageContextForwardedNewsletter:
+      title: Forwarded WhatsApp Channel
+      description: Original WhatsApp Channel attribution carried by a forwarded message
+      type: object
+      properties:
+        id:
+          type: string
+          description: Original WhatsApp Channel JID, including the @newsletter suffix
+        name:
+          type: string
+          description: Original channel name, when present in the message
+        profile_name:
+          type: string
+          description: Original channel admin profile name, when present in the message
     MessageContextAD:
       title: Message advertisement
       description: Advertisement message from META-business
@@ -12453,24 +13628,21 @@ components:
         delay:
           type: integer
           description: Delay in seconds
-    InteractiveAction:
-      title: Interactive action
+    MessageNativeFlowButton:
+      title: Native Flow button
+      description: Native Flow button as decoded from InteractiveMessage.NativeFlowMessage
       type: object
-      allOf:
-        - $ref: "#/components/schemas/SectionList"
-        - $ref: "#/components/schemas/ButtonList"
-        - properties:
-            product:
-              type: object
-              $ref: "#/components/schemas/ActionProduct"
-    InteractiveType:
-      default: button
-      type: string
-      description: Interactive type
-      enum:
-        - list
-        - button
-        - product
+      properties:
+        name:
+          type: string
+          description: Native Flow button name, for example galaxy_message
+        params_json:
+          type: string
+          description: Original buttonParamsJson value
+        params:
+          type: object
+          additionalProperties: {}
+          description: Parsed buttonParamsJson object when it is valid JSON
     MessagePropsAudio:
       title: Message audio unique parameters
       type: object
@@ -12637,8 +13809,11 @@ components:
           type: array
           items:
             type: string
-            pattern: ^\d{7,15}(@(s\.whatsapp\.net|lid))?$|^\d{10,31}@g\.us$
-          description: The numbers of the mentioned users
+            pattern: ^all$|^\d{7,15}(@(s\.whatsapp\.net|lid))?$|^\d{10,31}@g\.us$
+          description: The numbers or JIDs of the mentioned users. Use "all" to mention
+            everyone in a group, with @all in the message text or caption. Can
+            be combined with individual mentions. Mentioning everyone is not
+            supported for short video notes.
     MessagePropsGif:
       title: Message gif unique parameters
       type: object
@@ -12649,6 +13824,38 @@ components:
               description: Optional. This field indicates whether the GIF should be played
                 automatically when the message is received.
               type: boolean
+    MessagePropsInteractive:
+      title: Message interactive unique parameters
+      type: object
+      properties:
+        header:
+          type: object
+          description: Header of interactive
+          properties:
+            text:
+              type: string
+        body:
+          type: object
+          description: Body of interactive
+          properties:
+            text:
+              type: string
+              description: Text of body
+        footer:
+          type: object
+          description: Footer of interactive
+          properties:
+            text:
+              type: string
+              description: Text of footer
+        action:
+          $ref: "#/components/schemas/InteractiveAction"
+        type:
+          $ref: "#/components/schemas/InteractiveType"
+      required:
+        - action
+        - type
+        - body
     MessagePropsPoll:
       title: Message poll unique parameters
       type: object
@@ -12748,6 +13955,10 @@ components:
       properties:
         id:
           $ref: "#/components/schemas/MediaID"
+    WebhookMessage:
+      title: Webhook message
+      allOf:
+        - $ref: "#/components/schemas/Message"
     MessageUpdate:
       title: Message update
       type: object
@@ -12791,9 +14002,9 @@ components:
         status:
           $ref: "#/components/schemas/StatusEnum"
         recipient_id:
-          $ref: "#/components/schemas/ChatID"
+          $ref: "#/components/schemas/DataModeIdentity"
         viewer_id:
-          $ref: "#/components/schemas/ContactID"
+          $ref: "#/components/schemas/DataModeIdentity"
         timestamp:
           description: Timestamp of the status message
           type: string
@@ -12842,7 +14053,15 @@ components:
         participants:
           type: array
           items:
-            $ref: "#/components/schemas/ContactID"
+            $ref: "#/components/schemas/DataModeIdentity"
+        previous_participants:
+          type: array
+          description: Previous participant identities for a change_number action. The
+            participants field contains the new identities.
+          items:
+            $ref: "#/components/schemas/DataModeIdentity"
+        performed_by:
+          $ref: "#/components/schemas/DataModeIdentityOrLink"
         action:
           type: string
           description: Participant action
@@ -12853,6 +14072,7 @@ components:
             - remove
             - promote
             - demote
+            - change_number
             - request
             - revoke_request
             - rejected_request
@@ -12875,15 +14095,23 @@ components:
     CallEvent:
       title: Call event
       type: object
+      required:
+        - id
+        - chat_id
+        - from
+        - status
+        - timestamp
       properties:
         id:
           description: The ID of the call.
           type: string
         chat_id:
           description: The ID of the chat that the call is associated with.
-          type: string
+          $ref: "#/components/schemas/DataModeIdentity"
         status:
-          description: The status of the call.
+          description: Normalized call lifecycle status. Intermediate statuses such as
+            ringing may be skipped when WhatsApp does not emit a distinct
+            transition.
           type: string
           enum:
             - initiated
@@ -12891,9 +14119,10 @@ components:
             - missed
             - canceled
             - answered
+            - ended
         from:
           description: The ID of the contact that initiated the call.
-          type: string
+          $ref: "#/components/schemas/DataModeIdentity"
         timestamp:
           description: The timestamp of the call.
           type: integer
@@ -12911,6 +14140,44 @@ components:
           description: The latency of the call in milliseconds.
           type: integer
           format: int64
+        result:
+          $ref: "#/components/schemas/CallResult"
+        reason:
+          description: Raw WhatsApp signaling reason when supplied and adding information
+            beyond the normalized result.
+          type: string
+        started_at:
+          description: Call offer/start time as a Unix timestamp in milliseconds.
+          type: integer
+          format: int64
+        answered_at:
+          description: Call answer time as a Unix timestamp in milliseconds, when observed.
+          type: integer
+          format: int64
+        ended_at:
+          description: Actual call end time as a Unix timestamp in milliseconds. Omitted
+            when the end was not observed or cannot be derived reliably.
+          type: integer
+          format: int64
+        duration_seconds:
+          description: Connected call duration in seconds, when known. This does not
+            include ringing time.
+          type: integer
+          format: int64
+          minimum: 0
+        duration_source:
+          $ref: "#/components/schemas/CallDurationSource"
+        direction:
+          description: Call direction normalized from the call creator and the current
+            WhatsApp account, when available.
+          type: string
+          enum:
+            - incoming
+            - outgoing
+        participants:
+          type: array
+          items:
+            $ref: "#/components/schemas/CallParticipant"
     WebhookUser:
       title: Webhook user
       type: object
@@ -13053,6 +14320,51 @@ components:
         - type
         - title
         - id
+    DataModeIdentityLink:
+      type: string
+      title: Data mode identity link sentinel
+      description: Link when a participant action has no known initiator.
+      enum:
+        - link
+    CarouselCard:
+      title: Carousel card
+      type: object
+      properties:
+        text:
+          description: Card text
+          type: string
+        id:
+          description: Card ID
+          type: string
+        buttons:
+          type: array
+          description: Buttons of card
+          items:
+            $ref: "#/components/schemas/Button"
+        media:
+          $ref: "#/components/schemas/SendMedia"
+      required:
+        - buttons
+        - media
+        - id
+    InteractiveAction:
+      title: Interactive action
+      type: object
+      allOf:
+        - $ref: "#/components/schemas/SectionList"
+        - $ref: "#/components/schemas/ButtonList"
+        - properties:
+            product:
+              type: object
+              $ref: "#/components/schemas/ActionProduct"
+    InteractiveType:
+      default: button
+      type: string
+      description: Interactive type
+      enum:
+        - list
+        - button
+        - product
     SectionList:
       title: List
       type: object
@@ -13109,27 +14421,6 @@ components:
         product_id:
           description: Product ID
           type: string
-    CarouselCard:
-      title: Carousel card
-      type: object
-      properties:
-        text:
-          description: Card text
-          type: string
-        id:
-          description: Card ID
-          type: string
-        buttons:
-          type: array
-          description: Buttons of card
-          items:
-            $ref: "#/components/schemas/Button"
-        media:
-          $ref: "#/components/schemas/SendMedia"
-      required:
-        - buttons
-        - media
-        - id
   securitySchemes:
     bearerAuth:
       scheme: bearer

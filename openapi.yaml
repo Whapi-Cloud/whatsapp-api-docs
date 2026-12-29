@@ -54,6 +54,50 @@ tags:
   - name: Bots
     description: WhatsApp Bots Functions
 paths:
+  /mcp:
+    post:
+      tags:
+        - Channel
+      operationId: handleMcp
+      x-custom-handler: true
+      summary: Connect to the hosted Whapi MCP server
+      description: Stateless Model Context Protocol over Streamable HTTP. Send one
+        JSON-RPC 2.0 message per POST and include the channel token on every
+        request. Clients must accept both application/json and
+        text/event-stream. There is no standalone event stream.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+            example:
+              jsonrpc: "2.0"
+              id: 1
+              method: tools/list
+      responses:
+        "200":
+          description: JSON-RPC response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "202":
+          description: Notification or response accepted
+        "400":
+          description: Invalid MCP request or protocol version
+        "401":
+          description: Invalid channel token
+        "403":
+          description: Origin not allowed
+        "406":
+          description: Unsupported Accept header
+        "413":
+          description: Request body too large
+        "415":
+          description: Expected application/json
   /health:
     get:
       tags:
@@ -2019,7 +2063,9 @@ paths:
           multipart/form-data:
             schema:
               $ref: "#/components/schemas/SenderStories"
-        description: Stories post parameters
+        description: Stories post parameters Multipart boolean and integer fields use
+          their textual values (true/false and decimal integers); contacts uses
+          a JSON array or repeated contacts[] fields.
         required: true
       responses:
         "200":
@@ -2047,7 +2093,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ResponseError"
-          description: It is forbidden to send to this group/recipient
+          description: It is forbidden to send to this group/newsletter/recipient
         "404":
           content:
             application/json:
@@ -2074,6 +2120,19 @@ paths:
           description: Too many requests
         "500":
           $ref: "#/components/responses/Error"
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Group/newsletter permissions could not be verified or WhatsApp
+            transport is unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: WhatsApp did not confirm the operation; publication may have occurred
       deprecated: false
       operationId: sendMessageStory
       summary: 👁️‍🗨️ Send story message
@@ -2081,6 +2140,12 @@ paths:
         Remember that statuses disappear after 24 hours. The requirements for
         [sending all media types are
         identical](https://support.whapi.cloud/help-desk/sending/send-video-audio-image-document)
+        Set contacts to one group JID for a group story or one newsletter JID
+        for a channel story. Mixed/multiple owner audiences and exclusions
+        return 400. Newsletter stories support text/image/video, require
+        owner/admin producer capability, and do not support audio, view_once or
+        allow_reshare=false. Animated GIF input is converted to MP4 animation
+        and requires no_encode=false.
   /messages/story/audio:
     post:
       tags:
@@ -2093,7 +2158,9 @@ paths:
           multipart/form-data:
             schema:
               $ref: "#/components/schemas/SenderStoriesAudio"
-        description: Stories post parameters for audio
+        description: Stories post parameters for audio Multipart boolean and integer
+          fields use their textual values (true/false and decimal integers);
+          contacts uses a JSON array or repeated contacts[] fields.
         required: true
       responses:
         "200":
@@ -2121,7 +2188,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ResponseError"
-          description: It is forbidden to send to this group/recipient
+          description: It is forbidden to send to this group/newsletter/recipient
         "404":
           content:
             application/json:
@@ -2148,6 +2215,19 @@ paths:
           description: Too many requests
         "500":
           $ref: "#/components/responses/Error"
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Group/newsletter permissions could not be verified or WhatsApp
+            transport is unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: WhatsApp did not confirm the operation; publication may have occurred
       deprecated: false
       operationId: sendMessageStoryAudio
       summary: 🎵️ Send story audio message
@@ -2155,6 +2235,11 @@ paths:
         that statuses disappear after 24 hours. The requirements for [sending
         all media types are
         identical](https://support.whapi.cloud/help-desk/sending/send-video-audio-image-document)
+        Set contacts to one group JID for a group story or one newsletter JID
+        for a channel story. Mixed/multiple owner audiences and exclusions
+        return 400. Newsletter stories support text/image/video, require
+        owner/admin producer capability, and do not support audio, view_once or
+        allow_reshare=false.
   /messages/story/media:
     post:
       tags:
@@ -2167,7 +2252,9 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/SenderStoriesMedia"
-        description: Media stories post parameters
+        description: Media stories post parameters Multipart boolean and integer fields
+          use their textual values (true/false and decimal integers); contacts
+          uses a JSON array or repeated contacts[] fields.
         required: true
       responses:
         "200":
@@ -2195,7 +2282,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ResponseError"
-          description: It is forbidden to send to this group/recipient
+          description: It is forbidden to send to this group/newsletter/recipient
         "404":
           content:
             application/json:
@@ -2222,6 +2309,19 @@ paths:
           description: Too many requests
         "500":
           $ref: "#/components/responses/Error"
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Group/newsletter permissions could not be verified or WhatsApp
+            transport is unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: WhatsApp did not confirm the operation; publication may have occurred
       deprecated: false
       operationId: sendMessageStoryMedia
       summary: 🖼 Send story media message
@@ -2229,6 +2329,12 @@ paths:
         Remember that statuses disappear after 24 hours. The requirements for
         [sending all media types are
         identical](https://support.whapi.cloud/help-desk/sending/send-video-audio-image-document)
+        Set contacts to one group JID for a group story or one newsletter JID
+        for a channel story. Mixed/multiple owner audiences and exclusions
+        return 400. Newsletter stories support text/image/video, require
+        owner/admin producer capability, and do not support audio, view_once or
+        allow_reshare=false. Animated GIF input is converted to MP4 animation
+        and requires no_encode=false.
   /messages/story/text:
     post:
       tags:
@@ -2267,7 +2373,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ResponseError"
-          description: It is forbidden to send to this group/recipient
+          description: It is forbidden to send to this group/newsletter/recipient
         "404":
           content:
             application/json:
@@ -2294,11 +2400,28 @@ paths:
           description: Too many requests
         "500":
           $ref: "#/components/responses/Error"
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Group/newsletter permissions could not be verified or WhatsApp
+            transport is unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: WhatsApp did not confirm the operation; publication may have occurred
       deprecated: false
       operationId: sendMessageStoryText
       summary: 💬 Send story text message
       description: The method responsible for sending texts to your status. Remember
-        that statuses disappear after 24 hours.
+        that statuses disappear after 24 hours. Set contacts to one group JID
+        for a group story or one newsletter JID for a channel story.
+        Mixed/multiple owner audiences and exclusions return 400. Newsletter
+        stories support text/image/video, require owner/admin producer
+        capability, and do not support audio, view_once or allow_reshare=false.
   /messages/media/{MediaMessageType}:
     post:
       tags:
@@ -3123,7 +3246,6 @@ paths:
             schema:
               $ref: "#/components/schemas/CheckContactRequest"
             example:
-              blocking: wait
               contacts:
                 - "{{Recipient-WA-ID}}"
         description: Contact data
@@ -3206,6 +3328,44 @@ paths:
       operationId: addContact
       summary: Add contact
       description: Add contact on mobile app and on the channel
+  /contacts/sync:
+    post:
+      tags:
+        - Contacts
+      operationId: syncContacts
+      summary: Sync saved contacts
+      description: Fetch the linked account's address book from WhatsApp again and
+        merge saved contacts into the channel without relinking. This request
+        waits for the import to finish. Contacts absent from the result are left
+        untouched. Use GET /contacts to list contacts, including those known
+        only by LID. Only contacts already synced to WhatsApp can be recovered.
+      responses:
+        "200":
+          description: Contact import completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactSyncResult"
+        "401":
+          description: Channel authorization is required to sync contacts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+        "409":
+          description: Contact sync is in progress or the channel session changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+        "500":
+          $ref: "#/components/responses/Error"
+        "502":
+          description: Could not retrieve and verify the WhatsApp contact list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
   /contacts/{ContactID}:
     get:
       tags:
@@ -3882,8 +4042,11 @@ paths:
       deprecated: false
       operationId: getGroup
       summary: Get group
-      description: This method returns the group metadata with all information about
-        the group and its participants
+      description: Returns group metadata and participants. The optional chat_pic and
+        chat_pic_full URLs are temporary. Expired URLs are refreshed when their
+        expiry can be determined. Set resync=true to request both the preview
+        and the full picture from WhatsApp when refreshing group metadata.
+        Unavailable pictures may be omitted.
     put:
       tags:
         - Groups
@@ -4633,6 +4796,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ResponseError"
           description: Trial version limit exceeded
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Publishing to this group or newsletter is forbidden
         "404":
           content:
             application/json:
@@ -4659,6 +4828,19 @@ paths:
           description: Too many requests
         "500":
           $ref: "#/components/responses/Error"
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Group/newsletter permissions could not be verified or WhatsApp
+            transport is unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: WhatsApp did not confirm the operation; publication may have occurred
       deprecated: false
       operationId: createStory
       summary: Create & publish story
@@ -4666,6 +4848,12 @@ paths:
         Remember that statuses disappear after 24 hours. The requirements for
         [sending all media types are
         identical](https://support.whapi.cloud/help-desk/sending/send-video-audio-image-document)
+        Set contacts to one group JID for a group story or one newsletter JID
+        for a channel story. Mixed/multiple owner audiences and exclusions
+        return 400. Newsletter stories support text/image/video, require
+        owner/admin producer capability, and do not support audio, view_once or
+        allow_reshare=false. Animated GIF input is converted to MP4 animation
+        and requires no_encode=false.
   /stories/send/text:
     post:
       tags:
@@ -4703,7 +4891,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ResponseError"
-          description: It is forbidden to send to this group/recipient
+          description: It is forbidden to send to this group/newsletter/recipient
         "404":
           content:
             application/json:
@@ -4730,11 +4918,28 @@ paths:
           description: Too many requests
         "500":
           $ref: "#/components/responses/Error"
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Group/newsletter permissions could not be verified or WhatsApp
+            transport is unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: WhatsApp did not confirm the operation; publication may have occurred
       deprecated: false
       operationId: createStoryText
       summary: 💬 Post text story
       description: The method responsible for sending texts to your status. Remember
-        that statuses disappear after 24 hours.
+        that statuses disappear after 24 hours. Set contacts to one group JID
+        for a group story or one newsletter JID for a channel story.
+        Mixed/multiple owner audiences and exclusions return 400. Newsletter
+        stories support text/image/video, require owner/admin producer
+        capability, and do not support audio, view_once or allow_reshare=false.
   /stories/send/media:
     post:
       tags:
@@ -4747,7 +4952,9 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/SenderStoriesMedia"
-        description: Media stories post parameters
+        description: Media stories post parameters Multipart boolean and integer fields
+          use their textual values (true/false and decimal integers); contacts
+          uses a JSON array or repeated contacts[] fields.
         required: true
       responses:
         "200":
@@ -4775,7 +4982,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ResponseError"
-          description: It is forbidden to send to this group/recipient
+          description: It is forbidden to send to this group/newsletter/recipient
         "404":
           content:
             application/json:
@@ -4802,6 +5009,19 @@ paths:
           description: Too many requests
         "500":
           $ref: "#/components/responses/Error"
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Group/newsletter permissions could not be verified or WhatsApp
+            transport is unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: WhatsApp did not confirm the operation; publication may have occurred
       deprecated: false
       operationId: createStoryMedia
       summary: 🖼 Post media story
@@ -4809,6 +5029,12 @@ paths:
         Remember that statuses disappear after 24 hours. The requirements for
         [sending all media types are
         identical](https://support.whapi.cloud/help-desk/sending/send-video-audio-image-document)
+        Set contacts to one group JID for a group story or one newsletter JID
+        for a channel story. Mixed/multiple owner audiences and exclusions
+        return 400. Newsletter stories support text/image/video, require
+        owner/admin producer capability, and do not support audio, view_once or
+        allow_reshare=false. Animated GIF input is converted to MP4 animation
+        and requires no_encode=false.
   /stories/send/audio:
     post:
       tags:
@@ -4821,7 +5047,9 @@ paths:
           multipart/form-data:
             schema:
               $ref: "#/components/schemas/SenderStoriesAudio"
-        description: Stories post parameters for audio
+        description: Stories post parameters for audio Multipart boolean and integer
+          fields use their textual values (true/false and decimal integers);
+          contacts uses a JSON array or repeated contacts[] fields.
         required: true
       responses:
         "200":
@@ -4849,7 +5077,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ResponseError"
-          description: It is forbidden to send to this group/recipient
+          description: It is forbidden to send to this group/newsletter/recipient
         "404":
           content:
             application/json:
@@ -4876,6 +5104,19 @@ paths:
           description: Too many requests
         "500":
           $ref: "#/components/responses/Error"
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Group/newsletter permissions could not be verified or WhatsApp
+            transport is unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: WhatsApp did not confirm the operation; publication may have occurred
       deprecated: false
       operationId: createStoryAudio
       summary: 🎵️ Post audio story
@@ -4883,6 +5124,11 @@ paths:
         that statuses disappear after 24 hours. The requirements for [sending
         all media types are
         identical](https://support.whapi.cloud/help-desk/sending/send-video-audio-image-document)
+        Set contacts to one group JID for a group story or one newsletter JID
+        for a channel story. Mixed/multiple owner audiences and exclusions
+        return 400. Newsletter stories support text/image/video, require
+        owner/admin producer capability, and do not support audio, view_once or
+        allow_reshare=false.
   /stories/{MessageID}:
     get:
       tags:
@@ -4923,14 +5169,20 @@ paths:
         description: Stories post parameters
         required: true
       responses:
-        "201":
-          $ref: "#/components/responses/Success"
+        "200":
+          $ref: "#/components/responses/SentMessage"
         "400":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ResponseError"
           description: Wrong request parameters
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Publishing to this group or newsletter is forbidden
         "404":
           content:
             application/json:
@@ -4939,11 +5191,28 @@ paths:
           description: Specified story not found
         "500":
           $ref: "#/components/responses/Error"
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: Group/newsletter permissions could not be verified or WhatsApp
+            transport is unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseError"
+          description: WhatsApp did not confirm the operation; publication may have occurred
       deprecated: false
       operationId: copyStory
       summary: Copy story
       description: Republishes the specified story to the connected account's WhatsApp
-        Status, optionally choosing who can view it.
+        Status, optionally choosing who can view it. Set contacts to one group
+        JID for a group story or one newsletter JID for a channel story.
+        Mixed/multiple owner audiences and exclusions return 400. Newsletter
+        stories support text/image/video, require owner/admin producer
+        capability, and do not support audio, view_once or allow_reshare=false.
   /statuses/{MessageID}:
     get:
       tags:
@@ -5343,6 +5612,15 @@ paths:
         - Newsletters
       parameters:
         - $ref: "#/components/parameters/NewsletterID"
+        - name: statuses
+          in: query
+          required: false
+          description: Also observe newsletter stories and reconcile their aggregate
+            interactions. Requires an owner/admin role. Default tracking
+            behavior is unchanged.
+          schema:
+            type: boolean
+            default: false
       responses:
         "200":
           $ref: "#/components/responses/Success"
@@ -5363,7 +5641,10 @@ paths:
       deprecated: false
       operationId: trackingNewsletter
       summary: Subscribe to newsletter updates
-      description: It is necessary to receive notifications about new votes in the polls
+      description: Subscribe to live newsletter updates. Set statuses=true to also
+        observe channel stories and reconcile available aggregate
+        views/reactions/response counts. Individual viewer identities are not
+        provided by these counters.
   /newsletters/{NewsletterID}/messages:
     get:
       tags:
@@ -9204,9 +9485,12 @@ components:
         - properties:
             contacts:
               type: array
-              description: List of contacts to send the story to
+              description: Personal contacts, exactly one group JID, or exactly one newsletter
+                JID. Group/newsletter audiences cannot use exclude_contacts.
+                Newsletter stories require producer capability; audio and
+                view_once are unsupported and resharing cannot be disabled.
               items:
-                $ref: "#/components/schemas/ContactID"
+                $ref: "#/components/schemas/StoryRecipientID"
             exclude_contacts:
               type: array
               description: List of contacts to exclude
@@ -9214,7 +9498,8 @@ components:
                 $ref: "#/components/schemas/ContactID"
             allow_reshare:
               type: boolean
-              description: Allow viewers to reshare the story
+              description: Allow viewers to reshare a personal story. Group stories are
+                published with resharing disabled.
               default: true
             background_color:
               type: string
@@ -9252,9 +9537,12 @@ components:
         - properties:
             contacts:
               type: array
-              description: List of contacts to send the story to
+              description: Personal contacts, exactly one group JID, or exactly one newsletter
+                JID. Group/newsletter audiences cannot use exclude_contacts.
+                Newsletter stories require producer capability; audio and
+                view_once are unsupported and resharing cannot be disabled.
               items:
-                $ref: "#/components/schemas/ContactID"
+                $ref: "#/components/schemas/StoryRecipientID"
             exclude_contacts:
               type: array
               description: List of contacts to exclude
@@ -9262,7 +9550,8 @@ components:
                 $ref: "#/components/schemas/ContactID"
             allow_reshare:
               type: boolean
-              description: Allow viewers to reshare the story
+              description: Allow viewers to reshare a personal story. Group stories are
+                published with resharing disabled.
               default: true
             background_color:
               type: string
@@ -9281,9 +9570,12 @@ components:
         - properties:
             contacts:
               type: array
-              description: List of contacts to send the story to
+              description: Personal contacts, exactly one group JID, or exactly one newsletter
+                JID. Group/newsletter audiences cannot use exclude_contacts.
+                Newsletter stories require producer capability; audio and
+                view_once are unsupported and resharing cannot be disabled.
               items:
-                $ref: "#/components/schemas/ContactID"
+                $ref: "#/components/schemas/StoryRecipientID"
             exclude_contacts:
               type: array
               description: List of contacts to exclude
@@ -9291,7 +9583,8 @@ components:
                 $ref: "#/components/schemas/ContactID"
             allow_reshare:
               type: boolean
-              description: Allow viewers to reshare the story
+              description: Allow viewers to reshare a personal story. Group stories are
+                published with resharing disabled.
               default: true
     SenderStoriesText:
       title: Stories post parameters
@@ -9301,9 +9594,12 @@ components:
       properties:
         contacts:
           type: array
-          description: List of contacts to send the story to
+          description: Personal contacts, exactly one group JID, or exactly one newsletter
+            JID. Group/newsletter audiences cannot use exclude_contacts.
+            Newsletter stories require producer capability; audio and view_once
+            are unsupported and resharing cannot be disabled.
           items:
-            $ref: "#/components/schemas/ContactID"
+            $ref: "#/components/schemas/StoryRecipientID"
         exclude_contacts:
           type: array
           description: List of contacts to exclude
@@ -9311,7 +9607,8 @@ components:
             $ref: "#/components/schemas/ContactID"
         allow_reshare:
           type: boolean
-          description: Allow viewers to reshare the story
+          description: Allow viewers to reshare a personal story. Group stories are
+            published with resharing disabled.
           default: true
         caption:
           description: Optional. Text caption under the media.
@@ -9517,6 +9814,33 @@ components:
       required:
         - phone
         - name
+    ContactSyncResult:
+      title: ContactSyncResult
+      type: object
+      required:
+        - received
+        - created
+        - updated
+        - skipped
+      properties:
+        received:
+          type: integer
+          minimum: 0
+          description: Unique saved contacts accepted for import, including unchanged
+            contacts and LID-only contacts.
+        created:
+          type: integer
+          minimum: 0
+          description: Contacts added to the channel.
+        updated:
+          type: integer
+          minimum: 0
+          description: Existing contacts with changed address book data.
+        skipped:
+          type: integer
+          minimum: 0
+          description: Contact records skipped because they are malformed, unsupported or
+            have conflicting phone number and LID mappings.
     SenderContactFromPhonebook:
       title: Message contact from phonebook send parameters
       type: object
@@ -9734,9 +10058,12 @@ components:
       properties:
         contacts:
           type: array
-          description: List of contacts to send the story to
+          description: Personal contacts, exactly one group JID, or exactly one newsletter
+            JID. Group/newsletter audiences cannot use exclude_contacts.
+            Newsletter stories require producer capability; audio and view_once
+            are unsupported and resharing cannot be disabled.
           items:
-            $ref: "#/components/schemas/ContactID"
+            $ref: "#/components/schemas/StoryRecipientID"
         exclude_contacts:
           type: array
           description: List of contacts to exclude
@@ -11255,6 +11582,8 @@ components:
           items:
             $ref: "#/components/schemas/MessageReaction"
           description: Reactions for message
+        story_metrics:
+          $ref: "#/components/schemas/StoryMetrics"
         labels:
           type: array
           items:
@@ -11472,8 +11801,9 @@ components:
             reported. Null when is_restricted is false.
         restriction_type:
           type: string
-          description: WhatsApp restriction type. Reported as default when is_restricted
-            is false.
+          description: WhatsApp restriction type. Returns bulk_messaging for bulk
+            messaging restrictions and default if no restriction is active or
+            the type is missing or unrecognized.
           enum:
             - default
             - biz_quality
@@ -11494,6 +11824,7 @@ components:
             - biz_commerce_violation_weapons
             - web_companion_only
             - restrict_all_companions
+            - bulk_messaging
           example: default
       required:
         - is_restricted
@@ -11811,6 +12142,14 @@ components:
       type: array
       items:
         $ref: "#/components/schemas/Contact"
+    StoryRecipientID:
+      type: string
+      description: A personal contact ID, one group JID for a native group story, or
+        one newsletter JID for a channel story. Group/newsletter audiences
+        cannot be mixed with other recipients or exclude_contacts. Newsletter
+        stories require owner/admin producer capability and support
+        text/image/video.
+      pattern: ^(?:[\d]{7,15}(?:@lid|@s\.whatsapp\.net)?|[\d-]{10,31}@g\.us|[\d]{10,18}@newsletter)$
     ViewOnce:
       title: View once
       type: object
@@ -12861,6 +13200,21 @@ components:
         count:
           type: number
           description: Reaction count
+    StoryMetrics:
+      title: Newsletter story metrics
+      type: object
+      description: Observed aggregate channel story counters. Missing fields are
+        unknown, not zero. These counters do not identify individual viewers.
+      properties:
+        views_count:
+          type: integer
+          minimum: 0
+        responses_count:
+          type: integer
+          minimum: 0
+        updated_at:
+          type: integer
+          description: WhatsApp snapshot timestamp in seconds, when available.
     MessageContent:
       title: Message content
       type: object
@@ -13761,7 +14115,7 @@ components:
       title: Message media file parameters for send
       description: >
         Media file to send. You can use preuploaded file or upload file on the
-        fly. 
+        fly.
 
         Use preupload files if you want to send same file to multiple chats and
 
@@ -14040,6 +14394,12 @@ components:
           type: array
           items:
             type: string
+        action:
+          type: string
+          enum:
+            - change_number
+          description: Present when WhatsApp confirms that the account moved to another
+            phone number.
     ParticipantEvent:
       title: Participant event
       type: object
